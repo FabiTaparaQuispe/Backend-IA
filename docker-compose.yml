@@ -1,0 +1,13 @@
+services:
+  neo4j-retriever:
+    build: .
+    container_name: neo4j-retriever
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    restart: on-failure
+    volumes:
+      - ./app:/app
+    environment:
+      - PYTHONPATH=/app
