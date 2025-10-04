@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     APP_SETTING: str = "default_value"
     GEMINI_API_KEY: str
     GEMINI_MODEL: str
+    NEO4J_URI: str
+    NEO4J_USERNAME: str
+    NEO4J_PASSWORD: str
 
 @lru_cache()
 def get_settings():
