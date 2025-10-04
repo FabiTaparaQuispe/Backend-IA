@@ -10,7 +10,7 @@ settings = get_settings()
 @app.get("/retrieve")
 async def retrieve():
 
-    graph = Neo4jGraph(url="neo4j://172.18.167.216:7687", username="recommendations", password="recommendations")
+    graph = Neo4jGraph(url="neo4j+s://b7983def.databases.neo4j.io:7687", username="neo4j", password="password")
     llm = ChatGoogleGenerativeAI(model=settings.GEMINI_MODEL, api_key=settings.GEMINI_API_KEY, max_retries=7)
 
     print(f"GRAPH SCHEMA:\n{graph.schema}")
