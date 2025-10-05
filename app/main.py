@@ -1,11 +1,16 @@
-from fastapi import FastAPI
-from settings import get_settings
-
+from neo4j_utils import get_neo4j_session, fetch_nodes_by_categories, fetch_edges_between_nodes, transform_nodes, transform_edges
+from schemas.graph_query_response import GraphQueryResponse
+from schemas.metadata import Metadata
 from langchain_neo4j import GraphCypherQAChain, Neo4jGraph
 from langchain_google_genai import ChatGoogleGenerativeAI
+from fastapi import FastAPI, Query, HTTPException
+from settings import get_settings
+from typing import Optional
 
 app = FastAPI(title="Neo4j retriever", version="1.0.0")
 settings = get_settings()
+
+VALID_CATEGORIES = settings.NEO4J_NODES.split(',')
 
 @app.post("/retrieve")
 async def retrieve(
@@ -22,3 +27,45 @@ async def retrieve(
     print(response)
 
     return {"message": "Data retrieved from Neo4j"}
+
+@app.get("/graph/query")
+async def graph_query(
+    categories: str = Query(..., description="Comma-separated list of categories to query"),
+    query: Optional[str] = Query(None, description="Query string for AI-based filtering")
+):
+    categories = categories.strip().split(",")
+    valid_categories = [cat for cat in categories if cat in VALID_CATEGORIES]
+
+    if not valid_categories:
+        raise HTTPException(status_code=400, detail="No valid categories provided.")
+
+    print(f"Querying categories: {valid_categories} with query: {query}")
+
+    try:
+        with get_neo4j_session() as session:
+            nodes_data = fetch_nodes_by_categories(session, categories, query)
+            
+            # Fetch relationships between the retrieved nodes
+            node_ids = [node["internal_id"] for node in nodes_data]
+            edges_data = fetch_edges_between_nodes(session, node_ids)
+            
+            # Transform data to response format
+            nodes = transform_nodes(nodes_data)
+            edges = transform_edges(edges_data)
+            
+            # Create metadata
+            metadata = Metadata(
+                totalNodes=len(nodes),
+                totalEdges=len(edges),
+                categoriesQueried=categories
+            )
+            
+            return GraphQueryResponse(
+                nodes=nodes,
+                edges=edges,
+                metadata=metadata
+            )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error querying Neo4j: {str(e)}")
+
+    return {"message": "Graph query endpoint"}

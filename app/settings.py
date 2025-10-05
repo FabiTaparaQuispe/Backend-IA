@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     NEO4J_URI: str
     NEO4J_USERNAME: str
     NEO4J_PASSWORD: str
+    NEO4J_NODES: str
+    NEO4J_LIMIT: int
 
 @lru_cache()
 def get_settings():

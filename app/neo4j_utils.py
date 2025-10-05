@@ -1,0 +1,150 @@
+from settings import get_settings
+from neo4j import GraphDatabase
+from typing import List, Dict, Optional, Any
+from schemas.node import Node
+from schemas.edge import Edge
+
+settings = get_settings()
+driver = GraphDatabase.driver(settings.NEO4J_URI, auth=(settings.NEO4J_USERNAME, settings.NEO4J_PASSWORD))
+
+def get_neo4j_session():
+    try:
+        return driver.session()
+    except Exception as e:
+        print(f"Error creating Neo4j session: {e}")
+        raise Exception("Failed to create Neo4j session")
+
+def close_neo4j_driver():
+    try:
+        driver.close()
+    except Exception as e:
+        print(f"Error closing Neo4j driver: {e}")
+
+def fetch_nodes_by_categories(session, categories: List[str], query: Optional[str]) -> List[Dict]:
+    # TODO: Implement AI-based filtering using the 'query' parameter
+    # For now, we just fetch all nodes of the specified categories
+
+    try:
+        nodes = []
+        
+        for idx, category in enumerate(categories):
+            # Capitalize first letter for Neo4j label convention
+            label = category.capitalize()
+            
+            # Cypher query to fetch nodes by label
+            cypher_query = f"""
+            MATCH (n:{label})
+            RETURN id(n) as internal_id, 
+                labels(n) as labels, 
+                properties(n) as properties
+            LIMIT {settings.NEO4J_LIMIT}
+            """
+            
+            result = session.run(cypher_query)
+            
+            for record in result:
+                nodes.append({
+                    "internal_id": record["internal_id"],
+                    "labels": record["labels"],
+                    "properties": record["properties"],
+                    "category": category
+                })
+        
+        return nodes
+    except Exception as e:
+        print(f"Error fetching nodes: {e}")
+        raise Exception("Failed to fetch nodes from Neo4j")
+
+def fetch_edges_between_nodes(session, node_ids: List[int]) -> List[Dict]:
+    try:
+        if not node_ids:
+            return []
+        
+        # Cypher query to fetch relationships between nodes
+        cypher_query = """
+        MATCH (source)-[r]->(target)
+        WHERE id(source) IN $node_ids AND id(target) IN $node_ids
+        RETURN id(r) as edge_id,
+            id(source) as source_id,
+            id(target) as target_id,
+            type(r) as relationship_type,
+            properties(r) as properties
+        """
+        
+        result = session.run(cypher_query, node_ids=node_ids)
+        
+        edges = []
+        for record in result:
+            edges.append({
+                "edge_id": record["edge_id"],
+                "source_id": record["source_id"],
+                "target_id": record["target_id"],
+                "relationship_type": record["relationship_type"],
+                "properties": record["properties"]
+            })
+        
+        return edges
+    except Exception as e:
+        print(f"Error fetching edges: {e}")
+        raise Exception("Failed to fetch edges from Neo4j")
+
+def create_node_label(category: str, properties: Dict[str, Any]) -> str:
+    try:
+        # Common property names that might contain meaningful labels
+        label_properties = ["name", "title", "label", "id", "identifier"]
+        
+        for prop in label_properties:
+            if prop in properties:
+                return f"{properties[prop]}"
+                #return f"{category.capitalize()}: {properties[prop]}"
+        
+        # Fallback: use first available property or just the category
+        if properties:
+            first_key = list(properties.keys())[0]
+            return f"{category.capitalize()}: {properties[first_key]}"
+        
+        return f"{category.capitalize()}"
+    except Exception as e:
+        print(f"Error creating node label: {e}")
+        return category.capitalize()
+
+def transform_nodes(nodes_data: List[Dict]) -> List[Node]:
+    try:
+        nodes = []
+        
+        for node in nodes_data:
+            # Create a label from the category and properties
+            properties = node.get("properties", {})
+            category = node.get("category", "unknown")
+            
+            # Try to create a meaningful label
+            label = create_node_label(category, properties)
+            
+            nodes.append(Node(
+                id=node["internal_id"],
+                type=category,
+                label=label,
+                data=properties
+            ))
+        
+        return nodes
+    except Exception as e:
+        print(f"Error transforming nodes: {e}")
+        raise Exception("Failed to transform nodes data")
+
+def transform_edges(edges_data: List[Dict]) -> List[Edge]:
+    try:
+        edges = []
+        
+        for edge in edges_data:
+            edges.append(Edge(
+                id=edge["edge_id"],
+                source=edge["source_id"],
+                target=edge["target_id"],
+                label=edge["relationship_type"]
+            ))
+        
+        return edges
+    except Exception as e:
+        print(f"Error transforming edges: {e}")
+        raise Exception("Failed to transform edges data")
