@@ -2,7 +2,9 @@ fastapi==0.111.0
 uvicorn==0.29.0
 pydantic-settings==2.2.1
 pydantic>=2.7.0,<3.0.0
+tabulate
 
+langchain-core
 langchain-neo4j
 langchain-google-genai
 neo4j

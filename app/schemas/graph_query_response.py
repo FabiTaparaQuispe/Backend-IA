@@ -8,3 +8,4 @@ class GraphQueryResponse(BaseModel):
     nodes: List[Node]
     edges: List[Edge]
     metadata: Metadata
+    ai_response: str = ""

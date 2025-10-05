@@ -1,8 +1,12 @@
 from settings import get_settings
 from neo4j import GraphDatabase
 from typing import List, Dict, Optional, Any
+
+from common.formatter import format_table_from_node_class
 from schemas.node import Node
 from schemas.edge import Edge
+from schemas.filtered_node import FilteredNode, FilteredNodeList
+from langchain_core.prompts import PromptTemplate
 
 settings = get_settings()
 driver = GraphDatabase.driver(settings.NEO4J_URI, auth=(settings.NEO4J_USERNAME, settings.NEO4J_PASSWORD))
@@ -20,10 +24,7 @@ def close_neo4j_driver():
     except Exception as e:
         print(f"Error closing Neo4j driver: {e}")
 
-def fetch_nodes_by_categories(session, categories: List[str], query: Optional[str]) -> List[Dict]:
-    # TODO: Implement AI-based filtering using the 'query' parameter
-    # For now, we just fetch all nodes of the specified categories
-
+def fetch_nodes_by_categories(session, categories: List[str]) -> List[Dict]:
     try:
         nodes = []
         
@@ -108,7 +109,7 @@ def create_node_label(category: str, properties: Dict[str, Any]) -> str:
         print(f"Error creating node label: {e}")
         return category.capitalize()
 
-def transform_nodes(nodes_data: List[Dict]) -> List[Node]:
+async def transform_nodes_and_filter_by_query(nodes_data: List[Dict], query: str, llm) -> tuple[List[Node], str]:
     try:
         nodes = []
         
@@ -126,11 +127,41 @@ def transform_nodes(nodes_data: List[Dict]) -> List[Node]:
                 label=label,
                 data=properties
             ))
-        
-        return nodes
+
+        if not query:
+            return nodes, ""
+
+        # Filtering using AI
+        summary = format_table_from_node_class(nodes)
+        print(summary)
+        instructions = PromptTemplate.from_template("""
+        You are an expert in data filtering and analysis.
+        Given the following table of nodes (extracted from a Neo4j database),
+        filter and return only the nodes that are relevant to the user's query (you only need to return the node IDs).
+        Query: {query}
+
+        Table:
+
+        {summary}
+        """)
+        structured_llm = llm.with_structured_output(FilteredNodeList)
+        chain = instructions | structured_llm
+        result = await chain.ainvoke({ "query": query, "summary": summary })
+
+        if result:
+            print(f"Filtered nodes: {result}")
+            filtered_nodes = []
+            for filtered in result.nodes:
+                for node in nodes:
+                    if node.id == filtered.id:
+                        filtered_nodes.append(node)
+                        break
+            return filtered_nodes, result.response
+        return nodes, ""
     except Exception as e:
         print(f"Error transforming nodes: {e}")
-        raise Exception("Failed to transform nodes data")
+        #raise Exception("Failed to transform nodes data")
+        return [], "Could not filter nodes due to an error"
 
 def transform_edges(edges_data: List[Dict]) -> List[Edge]:
     try:

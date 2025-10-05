@@ -1,4 +1,4 @@
-from neo4j_utils import get_neo4j_session, fetch_nodes_by_categories, fetch_edges_between_nodes, transform_nodes, transform_edges
+from neo4j_utils import get_neo4j_session, fetch_nodes_by_categories, fetch_edges_between_nodes, transform_nodes_and_filter_by_query, transform_edges
 from schemas.graph_query_response import GraphQueryResponse
 from schemas.metadata import Metadata
 from langchain_neo4j import GraphCypherQAChain, Neo4jGraph
@@ -33,24 +33,24 @@ async def graph_query(
     categories: str = Query(..., description="Comma-separated list of categories to query"),
     query: Optional[str] = Query(None, description="Query string for AI-based filtering")
 ):
-    categories = categories.strip().split(",")
+    categories = categories.strip().replace(" ", "").split(",")
     valid_categories = [cat for cat in categories if cat in VALID_CATEGORIES]
 
     if not valid_categories:
         raise HTTPException(status_code=400, detail="No valid categories provided.")
 
     print(f"Querying categories: {valid_categories} with query: {query}")
+    llm = ChatGoogleGenerativeAI(model=settings.GEMINI_MODEL, api_key=settings.GEMINI_API_KEY, max_retries=7)
 
     try:
         with get_neo4j_session() as session:
-            nodes_data = fetch_nodes_by_categories(session, categories, query)
-            
-            # Fetch relationships between the retrieved nodes
-            node_ids = [node["internal_id"] for node in nodes_data]
-            edges_data = fetch_edges_between_nodes(session, node_ids)
-            
-            # Transform data to response format
-            nodes = transform_nodes(nodes_data)
+            # Nodes
+            nodes_data = fetch_nodes_by_categories(session, categories)
+            nodes, response = await transform_nodes_and_filter_by_query(nodes_data, query, llm)
+
+            # Relations
+            filtered_node_ids = [node.id for node in nodes]
+            edges_data = fetch_edges_between_nodes(session, filtered_node_ids)
             edges = transform_edges(edges_data)
             
             # Create metadata
@@ -63,9 +63,8 @@ async def graph_query(
             return GraphQueryResponse(
                 nodes=nodes,
                 edges=edges,
-                metadata=metadata
+                metadata=metadata,
+                ai_response=response
             )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error querying Neo4j: {str(e)}")
-
-    return {"message": "Graph query endpoint"}
