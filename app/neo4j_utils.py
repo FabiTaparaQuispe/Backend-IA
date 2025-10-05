@@ -125,7 +125,8 @@ async def transform_nodes_and_filter_by_query(nodes_data: List[Dict], query: str
                 id=node["internal_id"],
                 type=category,
                 label=label,
-                data=properties
+                data=properties,
+                related=True
             ))
 
         if not query:
@@ -135,12 +136,11 @@ async def transform_nodes_and_filter_by_query(nodes_data: List[Dict], query: str
         summary = format_table_from_node_class(nodes)
         print(summary)
         instructions = PromptTemplate.from_template("""
-        You are an expert in data filtering and analysis.
-        Given the following table of nodes (extracted from a Neo4j database),
-        filter and return only the nodes that are relevant to the user's query (you only need to return the node IDs).
-        Query: {query}
+        You are an expert filtering data based on user queries. Given the following table of contents, filter the nodes that are **related** to the user's query/input.
 
-        Table:
+        Query/input: {query}
+
+        Table of contents:
 
         {summary}
         """)
@@ -160,7 +160,6 @@ async def transform_nodes_and_filter_by_query(nodes_data: List[Dict], query: str
         return nodes, ""
     except Exception as e:
         print(f"Error transforming nodes: {e}")
-        #raise Exception("Failed to transform nodes data")
         return [], "Could not filter nodes due to an error"
 
 def transform_edges(edges_data: List[Dict]) -> List[Edge]:

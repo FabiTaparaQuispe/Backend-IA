@@ -6,3 +6,4 @@ class Node(BaseModel):
     type: str
     label: str
     data: Dict[str, Any]
+    related: bool

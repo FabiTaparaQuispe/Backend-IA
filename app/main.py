@@ -1,6 +1,7 @@
 from neo4j_utils import get_neo4j_session, fetch_nodes_by_categories, fetch_edges_between_nodes, transform_nodes_and_filter_by_query, transform_edges
 from schemas.graph_query_response import GraphQueryResponse
 from schemas.metadata import Metadata
+from schemas.node import Node
 from langchain_neo4j import GraphCypherQAChain, Neo4jGraph
 from langchain_google_genai import ChatGoogleGenerativeAI
 from fastapi import FastAPI, Query, HTTPException
@@ -46,22 +47,40 @@ async def graph_query(
         with get_neo4j_session() as session:
             # Nodes
             nodes_data = fetch_nodes_by_categories(session, categories)
-            nodes, response = await transform_nodes_and_filter_by_query(nodes_data, query, llm)
+            filtered_nodes, response = await transform_nodes_and_filter_by_query(nodes_data, query, llm)
 
             # Relations
-            filtered_node_ids = [node.id for node in nodes]
-            edges_data = fetch_edges_between_nodes(session, filtered_node_ids)
+            #filtered_node_ids = [node.id for node in nodes]
+            node_ids = [node.get("internal_id") for node in nodes_data]
+            edges_data = fetch_edges_between_nodes(session, node_ids)
             edges = transform_edges(edges_data)
             
             # Create metadata
             metadata = Metadata(
-                totalNodes=len(nodes),
+                totalNodes=len(nodes_data),
                 totalEdges=len(edges),
                 categoriesQueried=categories
             )
+
+            # Complementing nodes
+            nodes = filtered_nodes
+
+            for node_info in nodes_data:
+                if any(n.id == node_info["internal_id"] for n in nodes):
+                    continue  # Node already included
+
+                nodes.append(Node(
+                    id=node_info["internal_id"],
+                    type=node_info.get("category", "unknown"),
+                    label=node_info.get("category", "unknown"),
+                    data=node_info.get("properties", {}),
+                    related=False
+                ))
+
+            print(f"{len(nodes)} vs {len(nodes_data)}")
             
             return GraphQueryResponse(
-                nodes=nodes,
+                nodes=filtered_nodes,
                 edges=edges,
                 metadata=metadata,
                 ai_response=response
