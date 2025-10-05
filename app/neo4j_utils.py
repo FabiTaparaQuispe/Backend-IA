@@ -136,12 +136,21 @@ async def transform_nodes_and_filter_by_query(nodes_data: List[Dict], query: str
         summary = format_table_from_node_class(nodes)
         print(summary)
         instructions = PromptTemplate.from_template("""
-        You are an expert filtering data based on user queries. Given the following table of contents, filter the nodes that are **related** to the user's query/input.
+        You are an expert research assistant specializing in semantic filtering and contextual summarization.
 
-        Query/input: {query}
+        Your task is to analyze the following table of contents and identify which nodes are **relevant** to the user's query or input. 
+        A node can represent a paper, author, or journal.
+
+        You must:
+        1. Return only the IDs of the relevant nodes.
+        2. Write a short, natural-language summary explaining what you found — e.g., how many papers, authors, or journals are related and what kind of relationship they have with the query.
+        3. Make the response engaging, as if you're reporting insights to the user (not listing raw data or describing your process).
+        4. Never mention the “table of contents,” “nodes,” “IDs,” or “filtering steps.”
+
+        Query/input:
+        {query}
 
         Table of contents:
-
         {summary}
         """)
         structured_llm = llm.with_structured_output(FilteredNodeList)
