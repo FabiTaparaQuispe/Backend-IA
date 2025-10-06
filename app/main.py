@@ -1,4 +1,4 @@
-from neo4j_utils import get_neo4j_session, fetch_nodes_by_categories, fetch_edges_between_nodes, transform_nodes_and_filter_by_query, transform_edges
+from neo4j_utils import get_neo4j_session, fetch_nodes_by_categories, fetch_edges_between_nodes, transform_nodes_and_filter_by_query, transform_edges, get_contents, analyze
 from schemas.graph_query_response import GraphQueryResponse
 from schemas.metadata import Metadata
 from schemas.node import Node
@@ -87,3 +87,17 @@ async def graph_query(
             )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error querying Neo4j: {str(e)}")
+
+@app.get("/graph/analyze")
+async def graph_analyze(
+    first_node_id: int = Query(..., description="ID of the first node"),
+    second_node_id: int = Query(..., description="ID of the second node")
+):
+    try:
+        llm = ChatGoogleGenerativeAI(model=settings.GEMINI_MODEL, api_key=settings.GEMINI_API_KEY, max_retries=7)
+        with get_neo4j_session() as session:
+            contents = get_contents(session, [first_node_id, second_node_id])   
+            response = await analyze(contents, llm)
+            return {"response": response}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error analyzing graph: {str(e)}")

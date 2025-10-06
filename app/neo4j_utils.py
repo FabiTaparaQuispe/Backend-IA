@@ -134,7 +134,6 @@ async def transform_nodes_and_filter_by_query(nodes_data: List[Dict], query: str
 
         # Filtering using AI
         summary = format_table_from_node_class(nodes)
-        print(summary)
         instructions = PromptTemplate.from_template("""
         You are an expert research assistant specializing in semantic filtering and contextual summarization.
 
@@ -187,3 +186,50 @@ def transform_edges(edges_data: List[Dict]) -> List[Edge]:
     except Exception as e:
         print(f"Error transforming edges: {e}")
         raise Exception("Failed to transform edges data")
+
+def get_contents(session, node_ids: List[int]) -> List[str]:
+    try:
+        contents = []
+        cypher_query = """
+        MATCH (n)
+        WHERE id(n) IN $node_ids
+        RETURN id(n) as internal_id, 
+            labels(n) as labels, 
+            properties(n) as properties
+        """
+        result = session.run(cypher_query, node_ids=node_ids)
+        
+        for record in result:
+            contents.append(f"Node ID: {record['internal_id']}, Labels: {record['labels']}, Properties: {record['properties']}")
+
+        return contents if contents else ["No matching nodes found."]
+    except Exception as e:
+        print(f"Error getting contents: {e}")
+        return ["Error retrieving node contents."]
+
+async def analyze(contents: list[str], llm) -> tuple[List[Node], str]:
+    try:
+        if not contents or len(contents) < 2:
+            return [], "Not enough contents to analyze."
+        instructions = PromptTemplate.from_template("""
+        You are an expert comparing and analyzing relationships between contents/nodes. You need to explain formally the relationship between the following contents/nodes.
+
+        Node 1:
+
+        {node1}
+
+        Node 2:
+
+        {node2}
+
+        Make the analysis engaging and insightful, as if you're reporting to a user.
+        """)
+        chain = instructions | llm
+        result = await chain.ainvoke({ "node1": contents[0], "node2": contents[1] })
+
+        if result:
+            return result.content
+        return "Could not analyze the contents."
+    except Exception as e:
+        print(f"Error transforming nodes: {e}")
+        return "Could not analyze the nodes due to an error"
